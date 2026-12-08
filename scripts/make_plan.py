@@ -306,9 +306,27 @@ def math5(d):
     return ("학교 프린트·교과서 예제 반복 + ✕ 문제", "시험 직전 모드: 새 문제 말고 틀린 것만")
 
 
+# 회독마다 과목 비중을 맞춰 배정 (누적 시간이 목표 비율에서 가장 모자란 과목부터)
+SHARE = {"국어": 0.29, "사회": 0.29, "과학": 0.16, "항공법규": 0.13, "기상학": 0.13}
+_acc = {}
+
+
+def pick(d, minutes, exclude=None):
+    rn, _ = rd(d)
+    st = _acc.setdefault(rn, {k: 0 for k in SHARE})
+    tot = sum(st.values()) + minutes
+    best = max((k for k in SHARE if k != exclude), key=lambda k: SHARE[k] * tot - st[k])
+    st[best] += minutes
+    return best
+
+
 def phase5(d, i):
     wd = d.weekday()
-    s1, s2 = ROT5[(2 * i) % len(ROT5)], ROT5[(2 * i + 1) % len(ROT5)]
+    big, small = (120, 120) if (wd in (5, 6) or d in HOLIDAYS) else ((75, 0) if wd in (0, 3) else ((75, 45) if d >= TOEIC else (45, 45)))
+    s1 = pick(d, big)
+    s2 = pick(d, small, exclude=s1) if small else None
+    if wd not in (0, 3) and not (wd in (5, 6) or d in HOLIDAYS):
+        s1, s2 = s2, s1  # 평일: 20:15 칸(45분)이 s1, 21:45 칸(75분)이 s2
     rn, rh = rd(d)
     mt, mh = math5(d)
     jt = b("12:20-13:20", "암기", f"자투리 1시간: {JATU[i % len(JATU)][0]}", JATU[i % len(JATU)][1] + " (아침·점심·쉬는시간 합쳐서 1시간)")
@@ -438,7 +456,7 @@ while _d <= END:
     if _d not in SPECIAL:
         phase5(_d, _i); _i += 1
     _d += timedelta(days=1)
-_total.update(_seen); _seen.clear(); COUNTING[0] = False
+_total.update(_seen); _seen.clear(); _acc.clear(); COUNTING[0] = False
 
 days = {}
 i3 = i4 = i5 = 0
