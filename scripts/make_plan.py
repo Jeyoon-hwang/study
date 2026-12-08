@@ -286,11 +286,14 @@ def chunk(sub, d):
 
 
 def rd(d):
-    if d <= date(2026, 12, 17):
+    """2주 안에 3회독, 마지막 9일은 문제·약점 마무리."""
+    if d <= date(2026, 12, 13):
         return "1회독", "노션 필기·교과서 읽고 소단원마다 핵심 3줄 요약. 외우기보다 구조 잡기"
-    if d <= date(2026, 12, 24):
+    if d <= date(2026, 12, 17):
         return "2회독", "백지에 목차·핵심 개념 쓰고 못 쓴 곳 표시 → 그 부분만 다시"
-    return "3회독", "표시한 곳만 + 학교 프린트·기출 문제"
+    if d <= date(2026, 12, 21):
+        return "3회독", "2회독 때 표시한 곳 + 숫자·이름·연도 같은 암기 포인트만 빠르게"
+    return "마무리", "학교 프린트·기출·문제 풀고 틀린 개념만 교과서로 돌아가기 + 백지 4회독"
 
 
 def math5(d):
@@ -321,46 +324,69 @@ def pick(d, minutes, exclude=None):
 
 
 def phase5(d, i):
+    """12/21까지는 3회독 우선(암기 비중↑), 12/22부터는 수학·문제 비중↑."""
     wd = d.weekday()
-    big, small = (120, 120) if (wd in (5, 6) or d in HOLIDAYS) else ((75, 0) if wd in (0, 3) else ((75, 45) if d >= TOEIC else (45, 45)))
-    s1 = pick(d, big)
-    s2 = pick(d, small, exclude=s1) if small else None
-    if wd not in (0, 3) and not (wd in (5, 6) or d in HOLIDAYS):
-        s1, s2 = s2, s1  # 평일: 20:15 칸(45분)이 s1, 21:45 칸(75분)이 s2
+    early = d <= date(2026, 12, 21)
+    weekend = wd in (5, 6) or d in HOLIDAYS
+    toss = d < TOEIC
     rn, rh = rd(d)
     mt, mh = math5(d)
     jt = b("12:20-13:20", "암기", f"자투리 1시간: {JATU[i % len(JATU)][0]}", JATU[i % len(JATU)][1] + " (아침·점심·쉬는시간 합쳐서 1시간)")
-    toss = d < TOEIC
-    if wd in (5, 6) or d in HOLIDAYS:
-        blocks = [
-            b("09:00-11:00", "수학", mt, mh),
-            b("11:00-12:00", "영어", "영어 본문 + 문법", ENG),
-            b("14:00-16:00", s1, f"{s1} {rn}: " + chunk(s1, d), rh + " · " + HOW[s1]),
-            b("16:00-18:00", s2, f"{s2} {rn}: " + chunk(s2, d), rh + " · " + HOW[s2]),
-        ]
-        if d == date(2026, 12, 27):
-            blocks[-1]["title"] += " (마지막 1시간은 가장 약한 과목)"
+
+    def mem(t, sub):
+        return b(t, sub, f"{sub} {rn}: " + chunk(sub, d), rh + " · " + HOW[sub])
+
+    def dur(t):
+        a_, c_ = t.split("-")
+        return _m(c_) - _m(a_)
+
+    def subs(slots):
+        """slots: 시간 문자열 목록. 긴 칸부터 가장 모자란 과목을 배정, 같은 날 같은 과목은 피함."""
+        order = sorted(range(len(slots)), key=lambda k: -dur(slots[k]))
+        got, used = {}, set()
+        for k in order:
+            sub = pick(d, dur(slots[k]), exclude=None)
+            if sub in used:  # 되돌리고 다른 과목
+                _acc[rn][sub] -= dur(slots[k])
+                sub = max((x for x in SHARE if x not in used), key=lambda x: SHARE[x] * (sum(_acc[rn].values()) + dur(slots[k])) - _acc[rn][x])
+                _acc[rn][sub] += dur(slots[k])
+            used.add(sub)
+            got[k] = sub
+        return [mem(slots[k], got[k]) for k in range(len(slots))]
+
+    if weekend:
+        if early:
+            blocks = [b("09:00-10:30", "수학", mt, mh), b("10:30-11:30", "영어", "영어 본문 + 문법", ENG)]
+            blocks += subs(["13:00-15:00", "15:00-17:00", "17:00-18:00"])
+        else:
+            blocks = [b("09:00-11:00", "수학", mt, mh), b("11:00-12:00", "영어", "영어 본문 + 문법", ENG)]
+            blocks += subs(["14:00-16:00", "16:00-18:00"])
+            if d == date(2026, 12, 27):
+                blocks[-1]["title"] += " (마지막 1시간은 가장 약한 과목)"
         return blocks
-    if wd in (0, 3):  # 월·목: 관악부
+    if wd in (0, 3):  # 월·목: 관악부 → 18:15-19:00, 21:45-23:00
+        if early:
+            late = ["22:15-23:00"] if toss else ["21:45-23:00"]
+            blocks = [jt] + subs(["18:15-19:00"] + late)
+            if toss:
+                blocks.insert(2, b("21:45-22:15", "토스", "Q11 2문제 + 문장 뱅크", TOSS_KEEP))
+            return blocks
         first = b("18:15-19:00", "수학", mt, mh) if i % 2 == 0 else b("18:15-19:00", "영어", "영어 본문 + 문법", ENG)
-        c1 = chunk(s1, d)
-        late = [b("21:45-23:00", s1, f"{s1} {rn}: " + c1, rh + " · " + HOW[s1])]
-        if toss:
-            late = [b("21:45-22:15", "토스", "Q11 2문제 + 문장 뱅크", TOSS_KEEP), b("22:15-23:00", s1, f"{s1} {rn}: " + c1, rh + " · " + HOW[s1])]
-        return [jt, first] + late
-    blocks = [
-        jt,
-        b("18:15-19:00", "영어", "영어 본문 + 문법", ENG),
-        b("19:00-20:15", "수학", mt, mh),
-        b("20:15-21:00", s1, f"{s1} {rn}: " + chunk(s1, d), rh + " · " + HOW[s1]),
-    ]
-    if d == TOEIC - timedelta(days=1):
-        blocks += [b("21:45-22:15", "토스", "문장 뱅크 1회 + 템플릿 틀만", ""),
-                   b("22:15-22:30", "할일", "수험표·신분증 챙기고 일찍 자기", "다음 날 진주 시험")]
-    elif toss:
-        blocks += [b("21:45-22:15", "토스", "Q11 2문제 + 약점 유형", TOSS_KEEP), b("22:15-23:00", s2, f"{s2} {rn}: " + chunk(s2, d), rh + " · " + HOW[s2])]
-    else:
-        blocks.append(b("21:45-23:00", s2, f"{s2} {rn}: " + chunk(s2, d), rh + " · " + HOW[s2]))
+        return [jt, first] + subs(["21:45-23:00"])
+    if early:
+        blocks = [jt, b("18:15-19:00", "영어", "영어 본문 + 문법", ENG), b("19:00-20:00", "수학", mt, mh)]
+        if d == TOEIC - timedelta(days=1):
+            blocks += subs(["20:00-21:00"])
+            blocks += [b("21:45-22:15", "토스", "문장 뱅크 1회 + 템플릿 틀만", ""),
+                       b("22:15-22:30", "할일", "수험표·신분증 챙기고 일찍 자기", "다음 날 진주 시험")]
+        elif toss:
+            blocks += subs(["20:00-21:00", "22:15-23:00"])
+            blocks.insert(4, b("21:45-22:15", "토스", "Q11 2문제 + 약점 유형", TOSS_KEEP))
+        else:
+            blocks += subs(["20:00-21:00", "21:45-23:00"])
+        return blocks
+    blocks = [jt, b("18:15-19:00", "영어", "영어 본문 + 문법", ENG), b("19:00-20:15", "수학", mt, mh)]
+    blocks += subs(["20:15-21:00", "21:45-23:00"])
     return blocks
 
 
