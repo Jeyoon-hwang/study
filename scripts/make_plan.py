@@ -205,6 +205,75 @@ def phase4(d, i):
     return blocks
 
 
+# ── 5. 전 과목 모드 (12/8~12/30) : 평일 5시간, 월·목 3시간, 주말 7시간 ─────────────
+# 평일: 18:15-19:00 · 19:00-21:00 · 21:45-23:00 = 4시간 + 자투리 1시간(아침·점심·쉬는시간)
+# 월·목(관악부): 18:15-19:00 · 21:45-23:00 = 2시간 + 자투리 1시간
+ALL_START = date(2026, 12, 8)
+ROT5 = ["국어", "사회", "과학", "국어", "기상학", "사회", "국어", "항공법규", "사회", "국어", "과학", "기상학", "사회", "항공법규"]
+HOW.update({"국어": HOW["국어"] + ". 문법(중세국어)은 표로", "사회": HOW["사회"]})
+JATU = ["영어 단어·숙어 카드", "항공법규 숫자 카드", "사회 개념 카드", "과학·기상학 용어 카드"]
+
+
+def rd(d):
+    if d <= date(2026, 12, 17):
+        return "1회독", "노션 필기·교과서 읽고 소단원마다 핵심 3줄 요약. 외우기보다 구조 잡기"
+    if d <= date(2026, 12, 24):
+        return "2회독", "백지에 목차·핵심 개념 쓰고 못 쓴 곳 표시 → 그 부분만 다시"
+    return "3회독", "표시한 곳만 + 학교 프린트·기출 문제"
+
+
+def math5(d):
+    if d <= date(2026, 12, 9):
+        return ("명제 오답 18문제 서술형으로 다시", "7·8·11·12·14·15·16·17·20·25·26·29·34·36 + 못 푼 31·35·37·39. "
+                "맨 위에 진리집합 P,Q와 포함관계 한 줄, 답 위에 '끝점 확인' 한 줄. 해설과 비교해 빠진 줄 빨간 펜")
+    if d <= date(2026, 12, 17):
+        return ("올림포스 명제 40번~ → 함수", "서술형처럼 풀기: 조건 줄 → 풀이 → 조건 확인 줄. 틀린 번호는 ✕ 표시")
+    if d in (date(2026, 12, 20), date(2026, 12, 27)):
+        return ("모의 50분 + 채점", "선다 25분 · 서답 25분. 서답은 부분점수 숫자로 매기기")
+    if d <= date(2026, 12, 24):
+        return ("유리함수·무리함수 + 서술형", "무연근 검산, 접할 때/끝점 지날 때 두 경우. ✕ 문제 3일 뒤 재풀이")
+    return ("학교 프린트·교과서 예제 반복 + ✕ 문제", "시험 직전 모드: 새 문제 말고 틀린 것만")
+
+
+def phase5(d, i):
+    wd = d.weekday()
+    s1, s2 = ROT5[(2 * i) % len(ROT5)], ROT5[(2 * i + 1) % len(ROT5)]
+    rn, rh = rd(d)
+    mt, mh = math5(d)
+    jt = b("12:20-13:20", "암기", f"자투리 1시간: {JATU[i % len(JATU)]}", "아침·점심·쉬는시간 합쳐서 1시간. 폰 대신 카드")
+    toss = d < TOEIC
+    if wd in (5, 6) or d in HOLIDAYS:
+        blocks = [
+            b("09:00-11:00", "수학", mt, mh),
+            b("11:00-12:00", "영어", "영어 본문 + 문법", ENG),
+            b("14:00-16:00", s1, f"{s1} {rn}", rh + " · " + HOW[s1]),
+            b("16:00-18:00", s2, f"{s2} {rn}", rh + " · " + HOW[s2]),
+        ]
+        if d == date(2026, 12, 27):
+            blocks[-1]["title"] += " (마지막 1시간은 가장 약한 과목)"
+        return blocks
+    if wd in (0, 3):  # 월·목: 관악부
+        first = b("18:15-19:00", "수학", mt, mh) if i % 2 == 0 else b("18:15-19:00", "영어", "영어 본문 + 문법", ENG)
+        late = [b("21:45-23:00", s1, f"{s1} {rn}", rh + " · " + HOW[s1])]
+        if toss:
+            late = [b("21:45-22:15", "토스", "Q11 2문제 + 문장 뱅크", TOSS_KEEP), b("22:15-23:00", s1, f"{s1} {rn}", rh + " · " + HOW[s1])]
+        return [jt, first] + late
+    blocks = [
+        jt,
+        b("18:15-19:00", "영어", "영어 본문 + 문법", ENG),
+        b("19:00-20:15", "수학", mt, mh),
+        b("20:15-21:00", s1, f"{s1} {rn}", rh + " · " + HOW[s1]),
+    ]
+    if d == TOEIC - timedelta(days=1):
+        blocks += [b("21:45-22:15", "토스", "문장 뱅크 1회 + 템플릿 틀만", ""),
+                   b("22:15-22:30", "할일", "수험표·신분증 챙기고 일찍 자기", "다음 날 진주 시험")]
+    elif toss:
+        blocks += [b("21:45-22:15", "토스", "Q11 2문제 + 약점 유형", TOSS_KEEP), b("22:15-23:00", s2, f"{s2} {rn}", rh + " · " + HOW[s2])]
+    else:
+        blocks.append(b("21:45-23:00", s2, f"{s2} {rn}", rh + " · " + HOW[s2]))
+    return blocks
+
+
 def note(d):
     if d < TOEIC:
         return f"토스 D-{(TOEIC - d).days} · 기말 D-{(FINAL - d).days}"
@@ -292,7 +361,7 @@ def outing_alt(d, n, blocks):
 
 
 days = {}
-i3 = i4 = 0
+i3 = i4 = i5 = 0
 d = START
 while d <= END:
     if d in SPECIAL:
@@ -306,12 +375,15 @@ while d <= END:
                 blocks = TOEIC_WEEKEND[d]
             else:
                 blocks = toeic_weekday(d)
+        elif d >= ALL_START:
+            blocks = phase5(d, i5); i5 += 1
         elif d < date(2026, 12, 18):
             blocks = phase3(d, i3); i3 += 1
         else:
             blocks = phase4(d, i4); i4 += 1
-            if d == date(2026, 12, 30):
-                n += " · 시험 첫날 과목은 오늘 밤 블록을 그 과목 백지 테스트로 바꾸기"
+            pass
+    if d == date(2026, 12, 30):
+        n += " · 시험 첫날 과목은 오늘 밤 블록을 그 과목 백지 테스트로 바꾸기"
     days[d.isoformat()] = {"note": n, "blocks": blocks}
     alt = outing_alt(d, n, blocks)
     if alt and outing_weekend(d):  # 외박 주말: 외박 일정이 기본, 잔류는 대안
