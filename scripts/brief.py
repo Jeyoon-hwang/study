@@ -5,7 +5,7 @@
 - 위성: 천리안 2A RGB·적외·수증기·안개 (날씨누리), 적외 1시간 애니메이션
 - 레이더: 기상청 합성 레이더 최신 + 1시간 애니메이션
 - 고층: 가장 가까운 라디오존데(GTS BUFR TEMP) Skew-T + 안정도 지수
-- 모델: Open-Meteo로 KMA LDPS/GDPS, ECMWF, GFS, JMA MSM 공항 지점 예측 미티오그램
+- 모델: Open-Meteo로 ECMWF, GFS, JMA MSM 공항 지점 예측 미티오그램
 - SIGMET: 인천 FIR(RKRR)
 지상·850·700·500·300hPa 일기도는 kma-charts.mjs가 만든 charts.json을 페이지가 같이 쓴다.
 
@@ -59,8 +59,7 @@ SAT = [  # (날씨누리 코드, 이름)
     ("fog", "안개"),
 ]
 MODELS = [  # (Open-Meteo 코드, 표시 이름, 색)
-    ("kma_ldps", "KMA LDPS", "#d6453d"),
-    ("kma_gdps", "KMA GDPS", "#f79009"),
+    # KMA LDPS·GDPS는 Open-Meteo에서 계속 빈 값으로 와서 뺐다 (2026-12 확인)
     ("ecmwf_ifs025", "ECMWF", "#2e90fa"),
     ("gfs_seamless", "GFS", "#12b76a"),
     ("jma_msm", "JMA MSM", "#7a5af8"),
@@ -360,11 +359,11 @@ def meteogram(ap):
         "wind_speed_unit": "kn", "timezone": "Asia/Seoul",
     })
     d = json.loads(get(f"https://api.open-meteo.com/v1/forecast?{q}"))["hourly"]
-    # 다중 모델 요청에서 비어 온 모델은 단독으로 다시 요청 (KMA는 kma_seamless로도 시도)
+    # 다중 모델 요청에서 비어 온 모델은 단독으로 다시 요청
     for m, _, _ in MODELS:
         if any(x is not None for x in d.get(f"temperature_2m_{m}", [])):
             continue
-        for alt in ([m, "kma_seamless"] if m == "kma_ldps" else [m]):
+        for alt in [m]:
             try:
                 q1 = urllib.parse.urlencode({"latitude": ap["lat"], "longitude": ap["lon"], "hourly": ",".join(vars_),
                                              "models": alt, "forecast_hours": 36, "wind_speed_unit": "kn",

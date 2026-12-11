@@ -393,6 +393,7 @@ Promise.all([
   for (const l of D.logs || []) {
     const v = V[l.id];
     if (v && v.status === "ok") { l.hit = v.hit; if (l.score == null) l.score = v.score; l.verify = v; }
+    if (v && v.status === "check") { l.check = true; l.checkWhy = v.problems; }
   }
   render(D);
 }).catch(() => {
@@ -517,6 +518,8 @@ function render(D) {
     if (key === "TAF") {
       s.unshift(`심층 ${n} · 전체 ${all}`);
       if (today < "2027-03-01") s.push(`2월 점검 ${n}/60`);
+      const bad = logs.filter((l) => l.checkWhy).length;
+      if (bad) s.push(`확인 필요 ${bad}`);
     }
     const graded = logs.filter((l) => l.verify);
     if ((key === "TAF" || key === "METAR") && graded.length) s.push(`적중 ${Math.round(graded.filter((l) => l.hit).length / graded.length * 100)}% (채점 ${graded.length})`);
@@ -615,7 +618,7 @@ function render(D) {
     const r = [l.minutes ? `${l.minutes}분` : null, l.solved ? `${l.correct ?? 0}/${l.solved}문제` : null, l.qty ? `${l.qty}${p?.unit ? " " + p.unit.split(" ")[0] : ""}` : null, l.verify ? `채점 ${l.verify.score}점${l.hit ? " · 적중" : ""}` : (l.score != null && !l.solved ? `${l.score}점` : null)].filter(Boolean).join(" · ");
     lg.append(el("li", { style: `--c:${areaVar(p?.area)}` },
       el("span", { class: "d", text: md(l.date) }),
-      el("span", { class: "x" }, el("span", { class: "tag", style: "margin-right:8px", text: p?.name || l.wx || "" }), l.title || "", l.check ? el("span", { class: "chk", text: "확인 필요" }) : null),
+      el("span", { class: "x" }, el("span", { class: "tag", style: "margin-right:8px", text: p?.name || l.wx || "" }), l.title || "", l.check ? el("span", { class: "chk", text: l.checkWhy ? `확인 필요: ${l.checkWhy.join(", ")}` : "확인 필요" }) : null),
       el("span", { class: "r", text: r })));
   }
 }
