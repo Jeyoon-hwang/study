@@ -1,7 +1,7 @@
 // 섀도 TAF·직접 관측 METAR 기록을 실제 METAR(aviationweather.gov)와 비교해 채점한다.
 // 입력: site/data.json (logs[].mine = 시트 판독 JSON), 캐시: data/verify.json
-// 출력: data/verify.json 갱신 + site/verify.json 복사
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+// 출력: data/verify.json 갱신 + site/verify.json 복사(+ 확인 필요 표시) + taf/ 보관함
+import { readFile, writeFile, mkdir, readdir, unlink } from "node:fs/promises";
 
 const root = new URL("../", import.meta.url);
 const data = JSON.parse(await readFile(new URL("site/data.json", root), "utf8"));
@@ -51,9 +51,25 @@ async function metars(stn, endISO, hours) {
   return (await r.json()).filter((o) => o.metarType !== "SPECI" || true);
 }
 
+// 섀도 TAF에 꼭 있어야 하는 값. 빠지면 채점하지 않고 「확인 필요」로 표시한다 (캐시에 넣지 않아서 노션에서 고치면 다음 실행에 채점됨)
+function tafProblems(l) {
+  if (!l.mine) return ["내 값 없음"];
+  let m;
+  try { m = JSON.parse(l.mine); } catch { return ["내 값 형식 오류"]; }
+  const p = [];
+  if (!/^[A-Z]{4}$/i.test(String(m.stn || "").trim())) p.push("지점 없음");
+  if (!m.start || Number.isNaN(Date.parse(m.start))) p.push("시작 시각 없음");
+  return p;
+}
+
 const now = Date.now();
 let changed = 0;
+const checks = {};
 for (const l of data.logs || []) {
+  if (l.wx === "TAF" && !cache[l.id]) {
+    const p = tafProblems(l);
+    if (p.length) { checks[l.id] = { status: "check", kind: "TAF", problems: p }; continue; }
+  }
   if (cache[l.id] || !l.mine || !["METAR", "TAF"].includes(l.wx)) continue;
   let mine;
   try { mine = JSON.parse(l.mine); } catch { continue; }
@@ -118,5 +134,47 @@ for (const l of data.logs || []) {
 
 await mkdir(new URL("data/", root), { recursive: true });
 await writeFile(new URL("data/verify.json", root), JSON.stringify(cache, null, 1));
-await writeFile(new URL("site/verify.json", root), JSON.stringify(cache));
-console.log(`채점 ${changed}건 새로 · 누적 ${Object.keys(cache).length}건`);
+await writeFile(new URL("site/verify.json", root), JSON.stringify({ ...cache, ...checks }));
+console.log(`채점 ${changed}건 새로 · 누적 ${Object.keys(cache).length}건 · 확인 필요 ${Object.keys(checks).length}건`);
+
+// ───── taf/ 보관함: 섀도 TAF 하나당 파일 하나, taf/연도/YYYYMMDD_HHZ_지점.json (시작 시각 UTC 기준) ─────
+// 노션 기록이 바뀌어 파일 이름이 달라지면 같은 노션 id의 예전 파일은 지운다. 노션에서 지운 기록의 파일은 남긴다(보관용).
+const tafDir = new URL("taf/", root);
+const existing = {};
+async function scan(dir) {
+  let ents = [];
+  try { ents = await readdir(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of ents) {
+    const u = new URL(e.name + (e.isDirectory() ? "/" : ""), dir);
+    if (e.isDirectory()) await scan(u);
+    else if (e.name.endsWith(".json")) {
+      try { const j = JSON.parse(await readFile(u, "utf8")); if (j.id) existing[j.id] = u; } catch {}
+    }
+  }
+}
+await scan(tafDir);
+const pad = (n) => String(n).padStart(2, "0");
+let saved = 0;
+for (const l of data.logs || []) {
+  if (l.wx !== "TAF" || checks[l.id] || !l.mine) continue;
+  let mine;
+  try { mine = JSON.parse(l.mine); } catch { continue; }
+  const s = new Date(mine.start), stn = String(mine.stn).trim().toUpperCase();
+  const y = s.getUTCFullYear();
+  const name = `${y}${pad(s.getUTCMonth() + 1)}${pad(s.getUTCDate())}_${pad(s.getUTCHours())}Z_${stn}.json`;
+  const file = new URL(`${y}/${name}`, tafDir);
+  const rec = {
+    id: l.id, stn, start: s.toISOString(), hours: mine.hours || 12, date: l.date, title: l.title,
+    deep: !!l.deep, memo: l.memo ?? null, cause: l.cause ?? null, mine, grade: cache[l.id] ?? null,
+  };
+  const body = JSON.stringify(rec, null, 1) + "\n";
+  let old = null;
+  try { old = await readFile(file, "utf8"); } catch {}
+  if (old !== body) {
+    await mkdir(new URL(`${y}/`, tafDir), { recursive: true });
+    await writeFile(file, body);
+    saved++;
+  }
+  if (existing[l.id] && existing[l.id].href !== file.href) await unlink(existing[l.id]).catch(() => {});
+}
+console.log(`taf/ 보관 ${saved}건 갱신`);
