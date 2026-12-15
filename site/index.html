@@ -177,6 +177,7 @@ footer a{color:inherit}
 .td-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .td-date{font-size:22px;font-weight:700;letter-spacing:-.02em}
 .td-note{color:var(--ink-2);font-size:14px;margin-top:4px}
+.td-did{color:var(--ink-3);font-size:12.5px;margin-top:4px}
 .td-nav{display:flex;gap:6px}
 .td-nav button{font:inherit;font-size:13px;font-weight:600;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
 .td-nav button:hover{background:var(--line-2)}
@@ -723,18 +724,37 @@ function drawDays(L, t, byId) {
 })();
 
 // ── 오늘의 할일 (site/plan.json, 체크는 이 브라우저에 저장) ──
-fetch("plan.json?" + Date.now()).then((r) => (r.ok ? r.json() : null)).then((P) => {
+// 채점 루틴이 노션 「오늘의 공부 (채점 반영 일정)」에 넣은 날짜는 그 블록을 우선 보여 준다 (data.json의 study).
+Promise.all([
+  fetch("plan.json?" + Date.now()).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  fetch("data.json?" + Date.now()).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+]).then(([P, N]) => {
   if (!P) { document.getElementById("td-list").innerHTML = '<li class="td-empty">plan.json이 없습니다</li>'; return; }
+  const LOGS = {};
+  if (N) {
+    const by = {};
+    for (const x of N.study || []) (by[x.date] ||= []).push(x);
+    for (const [k, xs] of Object.entries(by)) {
+      xs.sort((a, b) => (a.start || "99:99").localeCompare(b.start || "99:99"));
+      const base = P.days[k];
+      P.days[k] = {
+        note: "채점 반영 일정" + (base && base.note ? " · " + base.note : ""),
+        notion: true,
+        blocks: xs.map((x) => ({ start: x.start || "", end: x.end || x.start || "", tag: x.tag || "할일", title: x.title || "", detail: [x.detail, x.why ? "근거: " + x.why : ""].filter(Boolean).join(" · ") })),
+      };
+    }
+    for (const l of N.logs || []) if (l.date) (LOGS[l.date.slice(0, 10)] ||= []).push(l);
+  }
   const TAGC = { "토스":"#ee46bc","영어":"#c11574","수학":"var(--a-수학)","국어":"#d6453d","사회":"#f79009","항공법규":"#475467","과학":"#7a5af8","기상학":"var(--a-기상학)","시험":"var(--ink)","할일":"var(--ink-3)" };
   const col = (t) => TAGC[t] || "var(--ink-3)";
   const keys = Object.keys(P.days).sort();
-  const mins = (t) => { const [h, m] = t.split(":"); return +h * 60 + +m; };
+  const mins = (t) => { if (!t) return 0; const [h, m] = t.split(":"); return +h * 60 + +m; };
   const dur = (x) => Math.max(0, mins(x.end) - mins(x.start));
   // 외박/잔류 전환: alt가 있는 날은 버튼으로 바꿔 보기 (이 브라우저에 기억)
   const useAlt = (k) => { try { return localStorage.getItem("alt:" + k) === "1"; } catch { return false; } };
   const setAlt = (k, v) => { try { v ? localStorage.setItem("alt:" + k, "1") : localStorage.removeItem("alt:" + k); } catch {} };
   const day = (k) => { const D = P.days[k]; return D && D.alt && useAlt(k) ? D.alt : D; };
-  const sk = (k) => k + (P.days[k] && P.days[k].alt && useAlt(k) ? ":alt" : "");
+  const sk = (k) => k + (P.days[k] && P.days[k].notion ? ":n" : P.days[k] && P.days[k].alt && useAlt(k) ? ":alt" : "");
   const load = (k) => { try { return JSON.parse(localStorage.getItem("todo:" + sk(k)) || "[]"); } catch { return []; } };
   const save = (k, a) => { try { localStorage.setItem("todo:" + sk(k), JSON.stringify(a)); } catch {} };
   const hm = (m) => { const h = Math.floor(m / 60), r = m % 60; return h && r ? `${h}시간 ${r}분` : h ? `${h}시간` : `${r}분`; };
@@ -754,6 +774,8 @@ fetch("plan.json?" + Date.now()).then((r) => (r.ok ? r.json() : null)).then((P) 
       btn.onclick = () => { setAlt(cur, !on); render(); };
       noteEl.append(" ", btn);
     }
+    const did = (LOGS[cur] || []).map((l) => l.title + (l.solved ? ` ${l.correct ?? "?"}/${l.solved}` : "")).filter(Boolean);
+    if (did.length) noteEl.append(el("div", { class: "td-did", text: "이날 기록: " + did.join(" · ") }));
     const dd = document.getElementById("td-dd"); dd.replaceChildren();
     for (const e of P.events) { const n = Math.round((Date.parse(e.date) - Date.parse(cur)) / 864e5); if (n >= 0) dd.append(el("span", { text: `${e.label} ${ddLabel(n)}` })); }
     const nowM = (() => { const d = new Date(Date.now() + 9 * 3600e3); return d.getUTCHours() * 60 + d.getUTCMinutes(); })();
@@ -765,7 +787,7 @@ fetch("plan.json?" + Date.now()).then((r) => (r.ok ? r.json() : null)).then((P) 
       const cb = el("input", { type: "checkbox", "aria-label": x.title });
       cb.checked = done.has(i);
       const li = el("li", { class: "td-item" + (done.has(i) ? " done" : "") + (isNow ? " now" : ""), style: `--c:${col(x.tag)}` },
-        cb, el("div", { class: "tm", text: x.start === x.end ? x.start : `${x.start}–${x.end}` }),
+        cb, el("div", { class: "tm", text: !x.start ? "—" : x.start === x.end ? x.start : `${x.start}–${x.end}` }),
         el("div", { class: "bd" }, el("div", {}, el("span", { class: "tg", text: x.tag }), el("span", { class: "tt", text: x.title })), x.detail ? el("div", { class: "dt", text: x.detail }) : null));
       const toggle = () => { const a = new Set(load(cur)); a.has(i) ? a.delete(i) : a.add(i); save(cur, [...a]); render(); };
       cb.onclick = (e) => { e.stopPropagation(); toggle(); };

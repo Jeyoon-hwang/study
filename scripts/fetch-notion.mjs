@@ -13,6 +13,8 @@ const SOURCES = {
   logs: "90c47bdf-4968-4d83-a813-9c60f594a99f",
   milestones: "fd5789f0-25bd-4352-bcd3-9979708abecb",
 };
+// 채점 루틴이 다음 날 공부 블록을 넣는 「오늘의 공부 (채점 반영 일정)」. 읽기 실패해도 나머지는 그대로 만든다.
+const STUDY = "43798d73-0e83-812a-b2fb-000b382ccd38";
 
 async function queryAll(id) {
   const rows = [];
@@ -57,6 +59,12 @@ const pick = (page, map) =>
   Object.fromEntries(Object.entries(map).map(([k, name]) => [k, val(page.properties[name])]));
 
 const [p, l, m] = await Promise.all(Object.values(SOURCES).map(queryAll));
+let st = [];
+try {
+  st = await queryAll(STUDY);
+} catch (e) {
+  console.error(`오늘의 공부 DB를 못 읽음(통합 연결 확인): ${e.message}`);
+}
 
 const data = {
   updated: new Date().toISOString(),
@@ -84,7 +92,16 @@ const data = {
       projects: "프로젝트", kind: "종류", subject: "과목",
     }),
   })),
+  study: st
+    .map((x) => ({
+      id: x.id,
+      ...pick(x, {
+        title: "블록", date: "날짜", start: "시작", end: "끝", tag: "과목",
+        detail: "내용", why: "근거", show: "표시",
+      }),
+    }))
+    .filter((x) => x.show && x.date),
 };
 
 await writeFile(new URL("../site/data.json", import.meta.url), JSON.stringify(data, null, 1));
-console.log(`프로젝트 ${data.projects.length} · 기록 ${data.logs.length} · 마일스톤 ${data.milestones.length}`);
+console.log(`프로젝트 ${data.projects.length} · 기록 ${data.logs.length} · 마일스톤 ${data.milestones.length} · 오늘의 공부 ${data.study.length}`);

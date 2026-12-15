@@ -1,4 +1,4 @@
-"""토익스피킹(12/12 진주) + 2학기 기말(12/31) 통합 일정 → site/plan.json
+"""토익스피킹(12/12 진주) + 2학기 기말(12/29~31) 통합 일정 → site/plan.json
 
 일정을 바꾸고 싶으면 아래 SPECIAL(특정 날짜 직접 지정)이나 각 구간 함수만 고치고
     python scripts/make_plan.py
@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 START, END = date(2026, 11, 20), date(2026, 12, 30)
-TOEIC, RESULT, FINAL = date(2026, 12, 12), date(2026, 12, 17), date(2026, 12, 31)  # 성적은 응시 후 약 5일(예상), 12/22까지 필요
+TOEIC, RESULT, FINAL = date(2026, 12, 12), date(2026, 12, 17), date(2026, 12, 29)  # 성적은 응시 후 약 5일(예상), 12/22까지 필요
 
 # 영어 본문 외우기 사이클 (본문 1개 기준)
 ENG = "본문 사이클: 새 본문은 해석 확인 후 소리 내어 5회 → 어제 본문은 3회 + 해석 보고 영어로 말하기 → 3일 전 본문은 빈칸(관계사·시제·분사) → 9일 전 본문은 통째로 쓰기"
